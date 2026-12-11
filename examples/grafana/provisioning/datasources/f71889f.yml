@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Program:   f71889f
+# File:      examples/grafana/provisioning/datasources/f71889f.yml
+# Created:   2026-12-11
+#
+# Copyright (C) 2026 Dmitriy Eliseev
+# See the LICENSE file in the top-level directory.
+#
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus-local
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:9090
+    isDefault: true
+    editable: false

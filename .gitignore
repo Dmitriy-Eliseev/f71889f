@@ -1,0 +1,30 @@
+# Build products of the kernel module
+*.ko
+*.o
+*.kld
+*.debug
+*.symbols
+machine
+x86
+export_syms
+bus_if.h
+device_if.h
+isa_if.h
+opt_*.h
+vnode_if*.h
+@
+# Host-side tests
+tests/drvtest
+tests/drvtest_asan
+# Output of the tools/ scripts
+*.csv
+*.log
+f71889f-report_*.txt
+sioregs*.txt
+regdump*.txt
+tools/sioregs
+tools/wdttest
+# Editors
+*~
+*.swp
+.DS_Store

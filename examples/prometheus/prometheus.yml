@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Program:   f71889f
+# File:      examples/prometheus/prometheus.yml
+# Created:   2026-12-11
+#
+# Copyright (C) 2026 Dmitriy Eliseev
+# See the LICENSE file in the top-level directory.
+#
+# Example /usr/local/etc/prometheus.yml: scrapes node_exporter every 10 s
+# (the textfile with the f71889f metrics is rewritten every 10 s).
+# Copy examples/prometheus/alerts.yml to /usr/local/etc/prometheus/alerts.yml.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+rule_files:
+  - /usr/local/etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ['127.0.0.1:9100']
+  - job_name: prometheus
+    static_configs:
+      - targets: ['127.0.0.1:9090']

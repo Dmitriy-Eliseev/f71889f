@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: BSD-2-Clause
+#
+# Program:   f71889f
+# File:      examples/prometheus/alerts.yml
+# Created:   2026-12-10
+#
+# Copyright (C) 2026 Dmitriy Eliseev
+# See the LICENSE file in the top-level directory.
+#
+# Example Prometheus alerting rules for the metrics of f71889f_prom.sh.
+# NOT TESTED: the node_exporter side was checked on real hardware, the
+# Prometheus rules were not run against a Prometheus server.  Check them with
+# "promtool check rules alerts.yml" and adjust the timings to your needs.
+groups:
+  - name: f71889f
+    rules:
+      - alert: F71889fNoData
+        expr: time() - node_textfile_mtime_seconds{file=~".*/f71889f.prom"} > 180
+        for: 2m
+        annotations:
+          summary: "{{ $labels.instance }}: f71889f metrics are not updated"
+
+      - alert: F71889fDriverDown
+        expr: f71889f_up == 0
+        for: 2m
+        annotations:
+          summary: "{{ $labels.instance }}: the f71889f driver does not answer"
+
+      - alert: F71889fTemperatureWarning
+        expr: f71889f_temperature_celsius >= on(instance, sensor) f71889f_temperature_warn_celsius
+        for: 1m
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} is at {{ $value }} C"
+
+      - alert: F71889fTemperatureCritical
+        expr: f71889f_temperature_celsius >= on(instance, sensor) f71889f_temperature_crit_celsius
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} is critical, {{ $value }} C"
+
+      - alert: F71889fFanTooSlow
+        expr: f71889f_fan_rpm < on(instance, sensor) f71889f_fan_min_rpm
+        for: 1m
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} runs at {{ $value }} RPM"
+
+      - alert: F71889fRequiredFanStopped
+        expr: f71889f_fan_rpm == 0 and on(instance, sensor) f71889f_fan_required == 1
+        for: 30s
+        annotations:
+          summary: "{{ $labels.instance }}: required fan {{ $labels.sensor }} stopped"
+
+      - alert: F71889fVoltageLow
+        expr: f71889f_voltage_volts < on(instance, sensor) f71889f_voltage_min_volts
+        for: 1m
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} is {{ $value }} V"
+
+      - alert: F71889fVoltageHigh
+        expr: f71889f_voltage_volts > on(instance, sensor) f71889f_voltage_max_volts
+        for: 1m
+        annotations:
+          summary: "{{ $labels.instance }}: {{ $labels.sensor }} is {{ $value }} V"

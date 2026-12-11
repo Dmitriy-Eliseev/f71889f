@@ -1,0 +1,269 @@
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Program:   f71889f
+.\" File:      f71889f.4
+.\" Created:   2026-12-08
+.\"
+.\" Copyright (C) 2026 Dmitriy Eliseev
+.\"
+.\" Redistribution and use in source and binary forms, with or without
+.\" modification, are permitted provided that the following conditions
+.\" are met:
+.\" 1. Redistributions of source code must retain the above copyright
+.\"    notice, this list of conditions and the following disclaimer.
+.\" 2. Redistributions in binary form must reproduce the above copyright
+.\"    notice, this list of conditions and the following disclaimer in the
+.\"    documentation and/or other materials provided with the distribution.
+.\"
+.\" THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+.\" "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+.\" LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+.\" A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+.\" HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+.\" SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+.\" LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+.\" DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+.\" THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+.\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+.\" OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+.Dd December 8, 2026
+.Dt F71889F 4
+.Os
+.Sh NAME
+.Nm f71889f
+.Nd driver for the Fintek F71889F Super I/O hardware monitor and watchdog
+.Sh SYNOPSIS
+To load the driver as a module at boot time, place the following line in
+.Xr loader.conf 5 :
+.Bd -literal -offset indent
+f71889f_load="YES"
+.Ed
+.Pp
+The device is not announced by firmware and is found by probing the Super I/O
+configuration ports 0x4e and 0x2e.
+.Sh DESCRIPTION
+The
+.Nm
+driver reads the hardware monitor of the Fintek F71889F Super I/O chip:
+9 voltage inputs, 3 temperature sensors and 3 fan tachometers.
+It can raise alarms through
+.Xr devd 8
+when a temperature, a fan speed or a voltage leaves the configured limits,
+and it can register the chip's watchdog timer with
+.Xr watchdog 4 .
+.Pp
+The hardware monitor registers are reached through the I/O ports reported by
+the chip (normally 0xa00).
+The Super I/O is accessed only briefly in its configuration mode,
+all other work uses the monitor's own index and data ports.
+.Pp
+Voltages, temperatures and fan speeds are polled every 5 seconds to check the
+limits; a value must be out of range for two polls in a row (10 seconds)
+before an alarm is raised, so that a single bad sample does not trigger it.
+Alarms end at once when the value is back in range.
+For about 15 seconds after resume from sleep no alarms are judged, to give the
+sensors time to settle.
+.Ss Board profiles
+Wiring of the voltage inputs and fans differs between boards.
+The driver reads the SMBIOS baseboard maker and product (kenv
+.Va smbios.planar.* )
+and applies a built-in profile for known boards.
+Currently this is the MSI G41M-P33 Combo (MS-7592).
+On other boards all values are raw (8 mV per step for voltages) and no limits
+are set; use
+.Va inN_mult
+to calibrate.
+The watchdog is not enabled by default on boards that have not been tested.
+.Sh SYSCTL VARIABLES
+The following variables are available under
+.Va dev.f71889f.0 :
+.Bl -tag -width "fanN_required"
+.It Va tempN
+Temperature of sensor
+.Va N
+(0 to 2) in degrees Celsius, displayed by
+.Xr sysctl 8 .
+Reading fails with
+.Er EIO
+if the sensor is open or broken.
+.It Va tempN_warn , tempN_crit
+Warning and critical limits (for example
+.Dq 60C ) .
+.Dq 0C
+switches a limit off.
+The warning limit must be below the critical one.
+.It Va inN
+Voltage of input
+.Va N
+(0 to 8) in millivolts, after scaling by
+.Va inN_mult .
+.It Va inN_mult
+Scale factor, 1000 means x1.000 (valid range 1 to 100000).
+.It Va inN_min , inN_max
+Alarm limits in millivolts, 0 switches a limit off.
+.Va inN_min
+must stay below
+.Va inN_max .
+.It Va fanN
+Fan speed in RPM.
+The chip's counter overflows below about 366 RPM; slower fans read as 0.
+.It Va fanN_min
+Alarm when the speed falls below this value in RPM, 0 is off.
+.It Va fanN_required
+1 if the fan must always run.
+A stopped required fan raises an alarm even when
+.Va fanN_min
+is 0.
+Other fans are watched only after they have been seen spinning, so an empty
+connector never alarms.
+.It Va wdt_active
+Read-only, 1 while the watchdog timer is running.
+.It Va reg_index , reg_value
+Raw access to a hardware monitor register (for diagnostics).
+.El
+.Sh LOADER TUNABLES
+The following can be set in
+.Xr loader.conf 5 :
+.Bl -tag -width "hw.f71889f.wdt_enable"
+.It Va hw.f71889f.wdt_enable
+0 (default): the watchdog is not registered.
+1: register it on boards where it has been tested.
+2: register it on any board.
+.It Va hw.f71889f.tempN_warn , hw.f71889f.tempN_crit
+Initial temperature limits in degrees Celsius.
+.It Va hw.f71889f.fanN_min , hw.f71889f.fanN_required
+Initial fan settings.
+.It Va hw.f71889f.inN_min , hw.f71889f.inN_max
+Initial voltage limits in millivolts.
+.El
+.Pp
+Values out of range are reported on the console and ignored.
+.Sh WATCHDOG
+When enabled, the driver registers with
+.Xr watchdog 4
+and works with
+.Xr watchdogd 8 .
+On expiry the chip gives a 125 ms reset pulse on the WDTRST# pin, which acts as
+a clean reset.
+The pulse mode is used deliberately: level mode holds the board in reset until
+power is removed.
+The timer is disarmed on
+.Xr shutdown 8 ,
+including
+.Xr reboot 8
+.Fl n ,
+on suspend and on module unload.
+After a reset caused by the watchdog the driver reports the condition and
+clears the chip's status flag.
+.Pp
+Timeouts longer than 255 seconds are rounded to minutes; very long timeouts are
+refused.
+.Sh DEVD EVENTS
+Events are sent with
+.Xr devctl 4
+(system
+.Dq HW ,
+subsystem
+.Dq f71889f ) .
+The
+.Dq type
+and the data fields are:
+.Bl -tag -width "VOLT_HIGH"
+.It Li TEMP_WARN , TEMP_CRIT , TEMP_OK
+.Dq unit sensor temp warn crit .
+The critical event repeats every 30 seconds.
+.It Li TEMP_FAIL
+.Dq unit sensor :
+an invalid reading while a limit is set.
+.It Li FAN_LOW , FAN_OK
+.Dq unit sensor rpm min required .
+.It Li VOLT_LOW , VOLT_HIGH , VOLT_OK
+.Dq unit sensor mv min max .
+.It Li MONITOR_FAIL
+.Dq unit :
+the hardware monitor did not answer after resume from sleep.
+Nothing is monitored any more; unload and load the module again.
+.El
+.Pp
+Alarms are sent once when they start and once when they end.
+TEMP_CRIT, FAN_LOW, VOLT_LOW and VOLT_HIGH repeat every 30 seconds while the
+condition lasts.
+An alarm ends only when the value is back inside the limit by a small
+hysteresis, so that it does not flap.
+A sample configuration, including a rule that powers the machine off on a
+critical temperature or when a required fan stops, is in
+.Pa devd/f71889f.conf
+in the source directory.
+.Xr devd.conf 5
+runs only the action of the highest-priority rule if several match the same
+event.
+.Sh FILES
+.Bl -tag -width "/usr/local/etc/devd/f71889f.conf"
+.It Pa /usr/local/etc/devd/f71889f.conf
+Sample devd rules.
+.El
+.Sh EXAMPLES
+Warn at 70 C and, with the sample devd rules installed, power off at 85 C
+on the first sensor (the driver itself never powers the machine off):
+.Bd -literal -offset indent
+sysctl dev.f71889f.0.temp0_warn=70C
+sysctl dev.f71889f.0.temp0_crit=85C
+.Ed
+.Pp
+Alarm if the second fan drops below 800 RPM:
+.Bd -literal -offset indent
+sysctl dev.f71889f.0.fan1_min=800
+.Ed
+.Pp
+Enable the watchdog and run
+.Xr watchdogd 8
+(in
+.Xr loader.conf 5
+and
+.Xr rc.conf 5 ) :
+.Bd -literal -offset indent
+hw.f71889f.wdt_enable="1"
+watchdogd_enable="YES"
+watchdogd_flags="-t 32"
+.Ed
+.Sh SEE ALSO
+.Xr devctl 4 ,
+.Xr watchdog 4 ,
+.Xr devd.conf 5 ,
+.Xr loader.conf 5 ,
+.Xr devd 8 ,
+.Xr sysctl 8 ,
+.Xr watchdogd 8
+.Sh HISTORY
+The
+.Nm
+driver was written for
+.Fx 15 .
+.Sh AUTHORS
+The
+.Nm
+driver and this manual page were written by
+.An Dmitriy Eliseev .
+.Sh BUGS
+The driver is not part of
+.Fx
+and is probed by I/O port access without
+firmware help.
+The kernel announces that non-PNP ISA devices will be removed from GENERIC in
+.Fx 16 ;
+whether the module can still attach then has not been checked.
+Access to the Super I/O configuration ports is serialised only inside the
+driver; firmware (ACPI or SMM) or another driver using the same ports at the
+same moment could interfere.
+Changing
+.Va inN_mult
+does not rescale
+.Va inN_min
+and
+.Va inN_max ;
+set the limits again afterwards.
+Voltage inputs other than +3.3V, Vcore, +12V and +5V have no known wiring on
+the MSI board.
+Suspend and resume were checked on the S1 sleep state only.
+After S1 the network card of the reference machine did not recover; this is
+not caused by the driver.
