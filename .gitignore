@@ -4,15 +4,16 @@
 *.kld
 *.debug
 *.symbols
-machine
-x86
+/machine
+/x86
+/i386
+/@
 export_syms
 bus_if.h
 device_if.h
 isa_if.h
 opt_*.h
 vnode_if*.h
-@
 # Host-side tests
 tests/drvtest
 tests/drvtest_asan
